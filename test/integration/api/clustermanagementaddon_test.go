@@ -424,5 +424,43 @@ var _ = ginkgo.Describe("ClusterManagementAddOn API test", func() {
 			)
 			gomega.Expect(err).ToNot(gomega.HaveOccurred())
 		})
+
+		ginkgo.It("Should create a ClusterManagementAddOn with valid dependencies v1beta1", func() {
+			clusterManagementAddOn := &addonv1beta1.ClusterManagementAddOn{
+				ObjectMeta: metav1.ObjectMeta{Name: clusterManagementAddOnName},
+				Spec: addonv1beta1.ClusterManagementAddOnSpec{
+					InstallStrategy: addonv1beta1.InstallStrategy{Type: addonv1beta1.AddonInstallStrategyManual},
+					Dependencies: []addonv1beta1.AddOnDependency{
+						{Name: "managed-serviceaccount"},
+						{Name: "cluster-proxy", Type: addonv1beta1.AddOnDependencyTypeOptional, Message: "Proxy access is unavailable"},
+					},
+				},
+			}
+
+			_, err := hubAddonClient.AddonV1beta1().ClusterManagementAddOns().Create(
+				context.TODO(), clusterManagementAddOn, metav1.CreateOptions{})
+			gomega.Expect(err).ToNot(gomega.HaveOccurred())
+		})
+
+		ginkgo.It("Should not create a ClusterManagementAddOn with invalid dependencies v1beta1", func() {
+			invalid := map[string][]addonv1beta1.AddOnDependency{
+				"empty name":     {{Name: ""}},
+				"unknown type":   {{Name: "managed-serviceaccount", Type: "Preferred"}},
+				"duplicate name": {{Name: "managed-serviceaccount"}, {Name: "managed-serviceaccount"}},
+			}
+			for desc, dependencies := range invalid {
+				clusterManagementAddOn := &addonv1beta1.ClusterManagementAddOn{
+					ObjectMeta: metav1.ObjectMeta{Name: fmt.Sprintf("%s-%s", clusterManagementAddOnName, rand.String(5))},
+					Spec: addonv1beta1.ClusterManagementAddOnSpec{
+						InstallStrategy: addonv1beta1.InstallStrategy{Type: addonv1beta1.AddonInstallStrategyManual},
+						Dependencies:    dependencies,
+					},
+				}
+
+				_, err := hubAddonClient.AddonV1beta1().ClusterManagementAddOns().Create(
+					context.TODO(), clusterManagementAddOn, metav1.CreateOptions{})
+				gomega.Expect(errors.IsInvalid(err)).To(gomega.BeTrue(), "%s: expected an invalid error, got %v", desc, err)
+			}
+		})
 	})
 })
