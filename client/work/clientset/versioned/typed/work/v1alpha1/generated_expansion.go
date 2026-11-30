@@ -3,4 +3,8 @@
 
 package v1alpha1
 
+type ManifestOverridePolicyExpansion interface{}
+
 type ManifestWorkReplicaSetExpansion interface{}
+
+type ResourceOverrideSchemaExpansion interface{}

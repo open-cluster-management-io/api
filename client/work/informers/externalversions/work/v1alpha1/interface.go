@@ -9,8 +9,12 @@ import (
 
 // Interface provides access to all the informers in this group version.
 type Interface interface {
+	// ManifestOverridePolicies returns a ManifestOverridePolicyInformer.
+	ManifestOverridePolicies() ManifestOverridePolicyInformer
 	// ManifestWorkReplicaSets returns a ManifestWorkReplicaSetInformer.
 	ManifestWorkReplicaSets() ManifestWorkReplicaSetInformer
+	// ResourceOverrideSchemas returns a ResourceOverrideSchemaInformer.
+	ResourceOverrideSchemas() ResourceOverrideSchemaInformer
 }
 
 type version struct {
@@ -24,7 +28,17 @@ func New(f internalinterfaces.SharedInformerFactory, namespace string, tweakList
 	return &version{factory: f, namespace: namespace, tweakListOptions: tweakListOptions}
 }
 
+// ManifestOverridePolicies returns a ManifestOverridePolicyInformer.
+func (v *version) ManifestOverridePolicies() ManifestOverridePolicyInformer {
+	return &manifestOverridePolicyInformer{factory: v.factory, namespace: v.namespace, tweakListOptions: v.tweakListOptions}
+}
+
 // ManifestWorkReplicaSets returns a ManifestWorkReplicaSetInformer.
 func (v *version) ManifestWorkReplicaSets() ManifestWorkReplicaSetInformer {
 	return &manifestWorkReplicaSetInformer{factory: v.factory, namespace: v.namespace, tweakListOptions: v.tweakListOptions}
+}
+
+// ResourceOverrideSchemas returns a ResourceOverrideSchemaInformer.
+func (v *version) ResourceOverrideSchemas() ResourceOverrideSchemaInformer {
+	return &resourceOverrideSchemaInformer{factory: v.factory, tweakListOptions: v.tweakListOptions}
 }
