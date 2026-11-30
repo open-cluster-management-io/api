@@ -3,6 +3,14 @@
 
 package v1alpha1
 
+// ManifestOverridePolicyListerExpansion allows custom methods to be added to
+// ManifestOverridePolicyLister.
+type ManifestOverridePolicyListerExpansion interface{}
+
+// ManifestOverridePolicyNamespaceListerExpansion allows custom methods to be added to
+// ManifestOverridePolicyNamespaceLister.
+type ManifestOverridePolicyNamespaceListerExpansion interface{}
+
 // ManifestWorkReplicaSetListerExpansion allows custom methods to be added to
 // ManifestWorkReplicaSetLister.
 type ManifestWorkReplicaSetListerExpansion interface{}
@@ -10,3 +18,7 @@ type ManifestWorkReplicaSetListerExpansion interface{}
 // ManifestWorkReplicaSetNamespaceListerExpansion allows custom methods to be added to
 // ManifestWorkReplicaSetNamespaceLister.
 type ManifestWorkReplicaSetNamespaceListerExpansion interface{}
+
+// ResourceOverrideSchemaListerExpansion allows custom methods to be added to
+// ResourceOverrideSchemaLister.
+type ResourceOverrideSchemaListerExpansion interface{}

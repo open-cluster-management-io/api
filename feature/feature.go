@@ -105,6 +105,11 @@ const (
 	// time-to-live duration to prevent accumulation of old completed resources.
 	CleanUpCompletedManifestWork featuregate.Feature = "CleanUpCompletedManifestWork"
 
+	// ManifestOverridePolicy lets a ManifestWorkReplicaSet apply the ManifestOverridePolicy objects listed in
+	// spec.overridePolicies, so the ManifestWork rendered for each cluster can differ from the template.
+	// It only has an effect when ManifestWorkReplicaSet is also enabled.
+	ManifestOverridePolicy featuregate.Feature = "ManifestOverridePolicy"
+
 	// SIGPlacementDecision will start a new controller in the placement controller to sync
 	// PlacementDecision to the SIG Multicluster ClusterInventory PlacementDecision.
 	// API definition: https://github.com/kubernetes-sigs/cluster-inventory-api/blob/v0.2.0/apis/v1alpha2/placementdecision_types.go
@@ -163,6 +168,7 @@ var DefaultHubWorkFeatureGates = map[featuregate.Feature]featuregate.FeatureSpec
 	ManifestWorkReplicaSet:       {Default: true, PreRelease: featuregate.Alpha},
 	CloudEventsDrivers:           {Default: false, PreRelease: featuregate.Alpha},
 	CleanUpCompletedManifestWork: {Default: false, PreRelease: featuregate.Alpha},
+	ManifestOverridePolicy:       {Default: false, PreRelease: featuregate.Alpha},
 }
 
 // DefaultSpokeWorkFeatureGates consists of all known ocm work feature keys for work agent.

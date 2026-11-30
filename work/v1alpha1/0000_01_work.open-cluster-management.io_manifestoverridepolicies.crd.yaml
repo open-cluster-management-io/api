@@ -1,0 +1,184 @@
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: manifestoverridepolicies.work.open-cluster-management.io
+spec:
+  group: work.open-cluster-management.io
+  names:
+    kind: ManifestOverridePolicy
+    listKind: ManifestOverridePolicyList
+    plural: manifestoverridepolicies
+    singular: manifestoverridepolicy
+  preserveUnknownFields: false
+  scope: Namespaced
+  versions:
+  - name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          ManifestOverridePolicy defines patches applied to the manifests distributed by the
+          ManifestWorkReplicaSets that list it in spec.overridePolicies, for the clusters it selects.
+          It applies only to ManifestWorkReplicaSets in the same namespace.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: spec selects manifests and clusters, and the patches to apply
+              where both match.
+            properties:
+              overrides:
+                description: |-
+                  overrides are evaluated in list order. Every override whose clusterSelector matches the
+                  cluster contributes its patches, in order.
+                items:
+                  description: Override applies a list of patches on the clusters
+                    matched by its clusterSelector.
+                  properties:
+                    clusterSelector:
+                      description: |-
+                        clusterSelector selects clusters by ManagedCluster labels. An omitted selector and an
+                        empty selector both match every cluster selected by the ManifestWorkReplicaSet placements.
+                      properties:
+                        matchExpressions:
+                          description: matchExpressions is a list of label selector
+                            requirements. The requirements are ANDed.
+                          items:
+                            description: |-
+                              A label selector requirement is a selector that contains values, a key, and an operator that
+                              relates the key and values.
+                            properties:
+                              key:
+                                description: key is the label key that the selector
+                                  applies to.
+                                type: string
+                              operator:
+                                description: |-
+                                  operator represents a key's relationship to a set of values.
+                                  Valid operators are In, NotIn, Exists and DoesNotExist.
+                                type: string
+                              values:
+                                description: |-
+                                  values is an array of string values. If the operator is In or NotIn,
+                                  the values array must be non-empty. If the operator is Exists or DoesNotExist,
+                                  the values array must be empty. This array is replaced during a strategic
+                                  merge patch.
+                                items:
+                                  type: string
+                                type: array
+                                x-kubernetes-list-type: atomic
+                            required:
+                            - key
+                            - operator
+                            type: object
+                          type: array
+                          x-kubernetes-list-type: atomic
+                        matchLabels:
+                          additionalProperties:
+                            type: string
+                          description: |-
+                            matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels
+                            map is equivalent to an element of matchExpressions, whose key field is "key", the
+                            operator is "In", and the values array contains only "value". The requirements are ANDed.
+                          type: object
+                      type: object
+                      x-kubernetes-map-type: atomic
+                    patches:
+                      description: patches are applied in list order to each selected
+                        manifest.
+                      items:
+                        description: Patch is a single patch applied to a selected
+                          manifest.
+                        properties:
+                          patch:
+                            description: |-
+                              patch is the patch body, written as an object or array so it stays readable in the
+                              resource. A JSONPatch body is an array of RFC 6902 operations. A JSONMergePatch or
+                              StrategicMergePatch body is an object.
+                            x-kubernetes-preserve-unknown-fields: true
+                          type:
+                            description: type is the patch format.
+                            enum:
+                            - JSONPatch
+                            - JSONMergePatch
+                            - StrategicMergePatch
+                            type: string
+                        required:
+                        - patch
+                        - type
+                        type: object
+                      maxItems: 32
+                      minItems: 1
+                      type: array
+                      x-kubernetes-list-type: atomic
+                  required:
+                  - patches
+                  type: object
+                maxItems: 32
+                minItems: 1
+                type: array
+                x-kubernetes-list-type: atomic
+              resourceSelectors:
+                description: |-
+                  resourceSelectors selects the manifests this policy patches. A manifest is selected if it
+                  matches any selector. Name and namespace accept "*" to match any value. The namespace is
+                  compared as written in the template, so a manifest with no namespace matches an empty
+                  namespace or "*".
+                items:
+                  description: ResourceIdentifier identifies a single resource included
+                    in this manifestwork
+                  properties:
+                    group:
+                      description: |-
+                        Group is the API Group of the Kubernetes resource,
+                        empty string indicates it is in core group.
+                      type: string
+                    name:
+                      description: Name is the name of the Kubernetes resource.
+                      type: string
+                    namespace:
+                      description: |-
+                        Name is the namespace of the Kubernetes resource, empty string indicates
+                        it is a cluster scoped resource.
+                      type: string
+                    resource:
+                      description: Resource is the resource name of the Kubernetes
+                        resource.
+                      type: string
+                  required:
+                  - name
+                  - resource
+                  type: object
+                maxItems: 32
+                minItems: 1
+                type: array
+                x-kubernetes-list-type: atomic
+            required:
+            - overrides
+            - resourceSelectors
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+status:
+  acceptedNames:
+    kind: ""
+    plural: ""
+  conditions: []
+  storedVersions: []

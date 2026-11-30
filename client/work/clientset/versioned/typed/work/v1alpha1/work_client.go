@@ -13,7 +13,9 @@ import (
 
 type WorkV1alpha1Interface interface {
 	RESTClient() rest.Interface
+	ManifestOverridePoliciesGetter
 	ManifestWorkReplicaSetsGetter
+	ResourceOverrideSchemasGetter
 }
 
 // WorkV1alpha1Client is used to interact with features provided by the work.open-cluster-management.io group.
@@ -21,8 +23,16 @@ type WorkV1alpha1Client struct {
 	restClient rest.Interface
 }
 
+func (c *WorkV1alpha1Client) ManifestOverridePolicies(namespace string) ManifestOverridePolicyInterface {
+	return newManifestOverridePolicies(c, namespace)
+}
+
 func (c *WorkV1alpha1Client) ManifestWorkReplicaSets(namespace string) ManifestWorkReplicaSetInterface {
 	return newManifestWorkReplicaSets(c, namespace)
+}
+
+func (c *WorkV1alpha1Client) ResourceOverrideSchemas() ResourceOverrideSchemaInterface {
+	return newResourceOverrideSchemas(c)
 }
 
 // NewForConfig creates a new WorkV1alpha1Client for the given config.

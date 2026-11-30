@@ -445,6 +445,29 @@ spec:
                         type: array
                     type: object
                 type: object
+              overridePolicies:
+                description: |-
+                  overridePolicies lists the ManifestOverridePolicy objects, in the same namespace, that are
+                  applied to the manifestWorkTemplate when the ManifestWork for each cluster is rendered.
+                  Policies are applied in list order, and each policy sees the result of the preceding entries.
+                  Only the listed policies are applied. Names must be unique.
+                  This field takes effect only when the ManifestOverridePolicy feature gate is enabled.
+                items:
+                  description: |-
+                    LocalOverridePolicyReference names a ManifestOverridePolicy in the same namespace as the
+                    ManifestWorkReplicaSet. It is a struct so that fields can be added later without changing the
+                    type of spec.overridePolicies.
+                  properties:
+                    name:
+                      description: name is the name of the ManifestOverridePolicy.
+                      minLength: 1
+                      type: string
+                  required:
+                  - name
+                  type: object
+                maxItems: 16
+                type: array
+                x-kubernetes-list-type: atomic
               placementRefs:
                 description: |-
                   placementRefs is a list of the names of the Placement resource, from which a PlacementDecision will be found and used
