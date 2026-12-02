@@ -382,6 +382,126 @@ func TestHostedModeAutoDiscoveryConversionRoundTrip(t *testing.T) {
 	}
 }
 
+func TestDependenciesConversionRoundTrip(t *testing.T) {
+	dependencies := []AddOnDependency{
+		{Name: "managed-serviceaccount", Type: AddOnDependencyTypeRequired},
+		{Name: "cluster-proxy", Type: AddOnDependencyTypeOptional, Message: "Token-based access is unavailable"},
+	}
+	in := &ClusterManagementAddOn{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:        "test-addon",
+			Annotations: map[string]string{"example.com/owner": "test-team"},
+		},
+		Spec: ClusterManagementAddOnSpec{
+			HostedModeAutoDiscovery: &HostedModeAutoDiscoveryConfig{Mode: HostedModeAutoDiscoveryModeEnable},
+			Dependencies:            dependencies,
+		},
+	}
+
+	stored := &v1alpha1.ClusterManagementAddOn{}
+	if err := Convert_v1beta1_ClusterManagementAddOn_To_v1alpha1_ClusterManagementAddOn(
+		in, stored, conversion.Scope(nil),
+	); err != nil {
+		t.Fatalf("converting to v1alpha1: %v", err)
+	}
+	if _, ok := stored.Annotations[dependenciesAnnotation]; !ok {
+		t.Fatalf("stored object has no %q annotation", dependenciesAnnotation)
+	}
+	if got := stored.Annotations[hostedModeAutoDiscoveryAnnotation]; got != string(HostedModeAutoDiscoveryModeEnable) {
+		t.Errorf("stored hosted mode auto-discovery annotation = %q, want %q", got, HostedModeAutoDiscoveryModeEnable)
+	}
+	if _, ok := in.Annotations[dependenciesAnnotation]; ok {
+		t.Error("conversion modified the annotations of the input object")
+	}
+
+	got := &ClusterManagementAddOn{}
+	if err := Convert_v1alpha1_ClusterManagementAddOn_To_v1beta1_ClusterManagementAddOn(
+		stored, got, conversion.Scope(nil),
+	); err != nil {
+		t.Fatalf("converting back to v1beta1: %v", err)
+	}
+	if !reflect.DeepEqual(got.Spec.Dependencies, dependencies) {
+		t.Errorf("dependencies = %#v, want %#v", got.Spec.Dependencies, dependencies)
+	}
+	if got.Spec.HostedModeAutoDiscovery == nil || got.Spec.HostedModeAutoDiscovery.Mode != HostedModeAutoDiscoveryModeEnable {
+		t.Errorf("hosted mode auto-discovery = %#v, want mode %q", got.Spec.HostedModeAutoDiscovery, HostedModeAutoDiscoveryModeEnable)
+	}
+	if !reflect.DeepEqual(got.Annotations, map[string]string{"example.com/owner": "test-team"}) {
+		t.Errorf("annotations = %v, want only the user annotation", got.Annotations)
+	}
+}
+
+func TestDependenciesConversionAnnotation(t *testing.T) {
+	cases := []struct {
+		name               string
+		annotations        map[string]string
+		dependencies       []AddOnDependency
+		wantAnnotation     bool
+		wantNilAnnotations bool
+	}{
+		{
+			name:               "no dependencies adds no annotation",
+			wantNilAnnotations: true,
+		},
+		{
+			name:               "stale annotation is dropped when spec has no dependencies",
+			annotations:        map[string]string{dependenciesAnnotation: `[{"name":"old"}]`},
+			wantNilAnnotations: true,
+		},
+		{
+			name:           "stale annotation is replaced by spec",
+			annotations:    map[string]string{dependenciesAnnotation: `[{"name":"old"}]`},
+			dependencies:   []AddOnDependency{{Name: "new", Type: AddOnDependencyTypeRequired}},
+			wantAnnotation: true,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			in := &ClusterManagementAddOn{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-addon", Annotations: c.annotations},
+				Spec:       ClusterManagementAddOnSpec{Dependencies: c.dependencies},
+			}
+			stored := &v1alpha1.ClusterManagementAddOn{}
+			if err := Convert_v1beta1_ClusterManagementAddOn_To_v1alpha1_ClusterManagementAddOn(
+				in, stored, conversion.Scope(nil),
+			); err != nil {
+				t.Fatalf("converting to v1alpha1: %v", err)
+			}
+			if c.wantNilAnnotations && stored.Annotations != nil {
+				t.Errorf("annotations = %v, want nil", stored.Annotations)
+			}
+			_, ok := stored.Annotations[dependenciesAnnotation]
+			if ok != c.wantAnnotation {
+				t.Fatalf("annotation present = %v, want %v", ok, c.wantAnnotation)
+			}
+			if c.wantAnnotation && stored.Annotations[dependenciesAnnotation] != `[{"name":"new","type":"Required"}]` {
+				t.Errorf("annotation = %q", stored.Annotations[dependenciesAnnotation])
+			}
+		})
+	}
+}
+
+func TestDependenciesConversionMalformedAnnotation(t *testing.T) {
+	stored := &v1alpha1.ClusterManagementAddOn{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:        "test-addon",
+			Annotations: map[string]string{dependenciesAnnotation: "not-json"},
+		},
+	}
+	got := &ClusterManagementAddOn{}
+	if err := Convert_v1alpha1_ClusterManagementAddOn_To_v1beta1_ClusterManagementAddOn(
+		stored, got, conversion.Scope(nil),
+	); err != nil {
+		t.Fatalf("malformed annotation must not fail the conversion: %v", err)
+	}
+	if got.Spec.Dependencies != nil {
+		t.Errorf("dependencies = %#v, want nil", got.Spec.Dependencies)
+	}
+	if got.Annotations[dependenciesAnnotation] != "not-json" {
+		t.Error("malformed annotation should be left in place")
+	}
+}
+
 func TestConvert_v1alpha1_ManagedClusterAddOn_To_v1beta1_ManagedClusterAddOn(t *testing.T) {
 	tests := []struct {
 		name    string
