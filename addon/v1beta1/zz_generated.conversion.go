@@ -694,6 +694,7 @@ func autoConvert_v1beta1_ClusterManagementAddOnSpec_To_v1alpha1_ClusterManagemen
 		return err
 	}
 	// WARNING: in.HostedModeAutoDiscovery requires manual conversion: does not exist in peer-type
+	// WARNING: in.Dependencies requires manual conversion: does not exist in peer-type
 	return nil
 }
 

@@ -406,6 +406,23 @@ const (
 	// AddonAvailableReasonLeaseLeaseUpdated is the reason if condition Available indicating the lease is updated
 	// during health check.
 	AddonAvailableReasonLeaseLeaseUpdated = "ManagedClusterAddOnLeaseUpdated"
+
+	// AddonAvailableReasonRequiredDependencyNotSatisfied is the reason of condition
+	// Available when it is False because one or more required dependencies are not
+	// satisfied.
+	AddonAvailableReasonRequiredDependencyNotSatisfied = "RequiredDependencyNotSatisfied"
+)
+
+// The reasons of condition ManagedClusterAddOnConditionDegraded.
+const (
+	// AddonDegradedReasonDependencyNotSatisfied is the reason of condition Degraded
+	// when one or more optional dependencies are not satisfied and every required
+	// dependency is. The add-on may still be available with reduced functionality.
+	AddonDegradedReasonDependencyNotSatisfied = "DependencyNotSatisfied"
+
+	// AddonDegradedReasonRequiredDependencyNotSatisfied is the reason of condition
+	// Degraded when one or more required dependencies are not satisfied.
+	AddonDegradedReasonRequiredDependencyNotSatisfied = "RequiredDependencyNotSatisfied"
 )
 
 // the reasons of condition ManagedClusterAddOnManifestApplied
