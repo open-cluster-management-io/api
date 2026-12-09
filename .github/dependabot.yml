@@ -11,16 +11,20 @@ updates:
       semver-major-days: 14
       semver-minor-days: 14
     groups:
-      k8s-io:
-        patterns:
-          - k8s.io/*
-          - sigs.k8s.io/*
-        update-types:
-          - major
-          - minor
       gomod:
         patterns:
           - "*"
+    allow:
+      - dependency-type: all
+    ignore:
+      - dependency-name: "k8s.io/*"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+      - dependency-name: "*.k8s.io/*"
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
   - package-ecosystem: github-actions
     directory: /
     schedule:
