@@ -27,6 +27,11 @@ func (in ClusterDecision) OpenAPIModelName() string {
 }
 
 // OpenAPIModelName returns the OpenAPI model name for this type.
+func (in ClusterOrder) OpenAPIModelName() string {
+	return "io.open-cluster-management.api.cluster.v1beta1.ClusterOrder"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
 func (in ClusterPredicate) OpenAPIModelName() string {
 	return "io.open-cluster-management.api.cluster.v1beta1.ClusterPredicate"
 }
