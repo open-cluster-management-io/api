@@ -71,6 +71,27 @@ type ManifestWorkReplicaSetSpec struct {
 	// +kubebuilder:validation:Required
 	// +optional
 	CascadeDeletionPolicy CascadeDeletionPolicy `json:"cascadeDeletionPolicy,omitempty"`
+
+	// overridePolicies lists the ManifestOverridePolicy objects, in the same namespace, that are
+	// applied to the manifestWorkTemplate when the ManifestWork for each cluster is rendered.
+	// Policies are applied in list order, and each policy sees the result of the preceding entries.
+	// Only the listed policies are applied. Names must be unique.
+	// This field takes effect only when the ManifestOverridePolicy feature gate is enabled.
+	// +listType=atomic
+	// +kubebuilder:validation:MaxItems=16
+	// +optional
+	OverridePolicies []LocalOverridePolicyReference `json:"overridePolicies,omitempty"`
+}
+
+// LocalOverridePolicyReference names a ManifestOverridePolicy in the same namespace as the
+// ManifestWorkReplicaSet. It is a struct so that fields can be added later without changing the
+// type of spec.overridePolicies.
+type LocalOverridePolicyReference struct {
+	// name is the name of the ManifestOverridePolicy.
+	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:MinLength=1
+	// +required
+	Name string `json:"name"`
 }
 
 // ManifestWorkReplicaSetStatus defines the observed state of ManifestWorkReplicaSet
@@ -182,6 +203,30 @@ const (
 	//
 	// Reason: AsExpected, NotAsExpected or Processing
 	ManifestWorkReplicaSetConditionManifestworkApplied string = "ManifestworkApplied"
+
+	// ManifestWorkReplicaSetConditionOverridesRendered reports whether the policies listed in
+	// spec.overridePolicies rendered for every selected cluster. It is set only while the
+	// ManifestOverridePolicy feature gate is enabled and spec.overridePolicies is not empty.
+	//
+	// Reason: AsExpected, RenderFailed, OverridePolicyNotFound, DuplicateOverridePolicy,
+	// DiscoveryPending or UnsupportedWorkDriver
+	ManifestWorkReplicaSetConditionOverridesRendered string = "OverridesRendered"
+
+	// ReasonRenderFailed is a reason for ManifestWorkReplicaSetConditionOverridesRendered condition type
+	// representing that rendering failed for one or more selected clusters.
+	ReasonRenderFailed = "RenderFailed"
+	// ReasonOverridePolicyNotFound is a reason for ManifestWorkReplicaSetConditionOverridesRendered condition type
+	// representing that a policy listed in spec.overridePolicies does not exist.
+	ReasonOverridePolicyNotFound = "OverridePolicyNotFound"
+	// ReasonDuplicateOverridePolicy is a reason for ManifestWorkReplicaSetConditionOverridesRendered condition type
+	// representing that spec.overridePolicies lists the same policy more than once.
+	ReasonDuplicateOverridePolicy = "DuplicateOverridePolicy"
+	// ReasonDiscoveryPending is a reason for ManifestWorkReplicaSetConditionOverridesRendered condition type
+	// representing that rendering is waiting for the hub to resolve a resource mapping.
+	ReasonDiscoveryPending = "DiscoveryPending"
+	// ReasonUnsupportedWorkDriver is a reason for ManifestWorkReplicaSetConditionOverridesRendered condition type
+	// representing that the configured work driver cannot deliver rendered overrides.
+	ReasonUnsupportedWorkDriver = "UnsupportedWorkDriver"
 )
 
 const (
@@ -196,6 +241,12 @@ const (
 	// ManifestWorkReplicaSetFinalizer is the name of the finalizer added to ManifestWorkReplicaSet. It is used to ensure
 	// related ManifestWorks are deleted.
 	ManifestWorkReplicaSetFinalizer = "work.open-cluster-management.io/manifest-work-cleanup"
+
+	// ManifestWorkOverridePoliciesAnnotationKey is the annotation key on a ManifestWork rendered by a
+	// ManifestWorkReplicaSet. The value is a comma-separated list of the names of the ManifestOverridePolicy
+	// objects that ran at least one patch on the work, in application order. It is absent when no policy
+	// ran a patch.
+	ManifestWorkOverridePoliciesAnnotationKey = "work.open-cluster-management.io/override-policies"
 )
 
 // CascadeDeletionPolicy decides the manifestWorkReplicaSet is deleted before/after the related manifestWorks are gone.

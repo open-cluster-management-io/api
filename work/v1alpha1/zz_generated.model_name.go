@@ -7,8 +7,28 @@
 package v1alpha1
 
 // OpenAPIModelName returns the OpenAPI model name for this type.
+func (in LocalOverridePolicyReference) OpenAPIModelName() string {
+	return "io.open-cluster-management.api.work.v1alpha1.LocalOverridePolicyReference"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
 func (in LocalPlacementReference) OpenAPIModelName() string {
 	return "io.open-cluster-management.api.work.v1alpha1.LocalPlacementReference"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
+func (in ManifestOverridePolicy) OpenAPIModelName() string {
+	return "io.open-cluster-management.api.work.v1alpha1.ManifestOverridePolicy"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
+func (in ManifestOverridePolicyList) OpenAPIModelName() string {
+	return "io.open-cluster-management.api.work.v1alpha1.ManifestOverridePolicyList"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
+func (in ManifestOverridePolicySpec) OpenAPIModelName() string {
+	return "io.open-cluster-management.api.work.v1alpha1.ManifestOverridePolicySpec"
 }
 
 // OpenAPIModelName returns the OpenAPI model name for this type.
@@ -37,6 +57,41 @@ func (in ManifestWorkReplicaSetSummary) OpenAPIModelName() string {
 }
 
 // OpenAPIModelName returns the OpenAPI model name for this type.
+func (in Override) OpenAPIModelName() string {
+	return "io.open-cluster-management.api.work.v1alpha1.Override"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
+func (in Patch) OpenAPIModelName() string {
+	return "io.open-cluster-management.api.work.v1alpha1.Patch"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
 func (in PlacementSummary) OpenAPIModelName() string {
 	return "io.open-cluster-management.api.work.v1alpha1.PlacementSummary"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
+func (in ResourceOverrideSchema) OpenAPIModelName() string {
+	return "io.open-cluster-management.api.work.v1alpha1.ResourceOverrideSchema"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
+func (in ResourceOverrideSchemaList) OpenAPIModelName() string {
+	return "io.open-cluster-management.api.work.v1alpha1.ResourceOverrideSchemaList"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
+func (in ResourceOverrideSchemaSpec) OpenAPIModelName() string {
+	return "io.open-cluster-management.api.work.v1alpha1.ResourceOverrideSchemaSpec"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
+func (in ResourceOverrideSchemaStatus) OpenAPIModelName() string {
+	return "io.open-cluster-management.api.work.v1alpha1.ResourceOverrideSchemaStatus"
+}
+
+// OpenAPIModelName returns the OpenAPI model name for this type.
+func (in ResourceTypeIdentifier) OpenAPIModelName() string {
+	return "io.open-cluster-management.api.work.v1alpha1.ResourceTypeIdentifier"
 }
