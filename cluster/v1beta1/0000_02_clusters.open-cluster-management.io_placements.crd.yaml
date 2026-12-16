@@ -353,6 +353,39 @@ spec:
                   If this field is unset, then default prioritizer mode and configurations are used.
                   Referring to PrioritizerPolicy to see more description about Mode and Configurations.
                 properties:
+                  clusterOrder:
+                    description: |-
+                      clusterOrder defines how clusters with an equal total score are ordered
+                      before clusters are selected. It never overrides a score difference
+                      produced by prioritizers, and it does not affect the order of decisions
+                      in PlacementDecisions (see spec.sortBy).
+                      In Additive mode, Balance is enabled by default and usually breaks ties,
+                      so to select clusters independently of other Placements, use mode Exact
+                      without Balance.
+                    properties:
+                      seed:
+                        description: |-
+                          seed is mixed into the Hash order. Changing it reshuffles the order of
+                          clusters with an equal score. An empty seed gives the default Hash order.
+                        maxLength: 63
+                        type: string
+                      type:
+                        default: Alphabetical
+                        description: |-
+                          type is the ordering for clusters with an equal total score.
+                          - Alphabetical: order by cluster name. This is the default behavior.
+                          - Hash: order by a deterministic hash of the seed, the Placement's
+                            namespace and name, and the cluster name. Different Placements get
+                            independent orders, and the order of a Placement does not change across
+                            reconciles, controller restarts, or replicas.
+                        enum:
+                        - Alphabetical
+                        - Hash
+                        type: string
+                    type: object
+                    x-kubernetes-validations:
+                    - message: seed can only be set when type is Hash
+                      rule: '!has(self.seed) || self.type == ''Hash'''
                   configurations:
                     items:
                       description: PrioritizerConfig represents the configuration
@@ -443,7 +476,9 @@ spec:
               sortBy:
                 default: ClusterName
                 description: |-
-                  SortBy sets the sort order for decisions.
+                  SortBy sets the sort order of decisions in PlacementDecisions. It does not
+                  affect which clusters are selected; see prioritizerPolicy.clusterOrder for
+                  how clusters with an equal score are chosen.
                   It can be "ClusterName", or "Score".
                   If sortBy is "ClusterName", decisions will be ordered alphanumerically by cluster name
                   If sortBy is "Score", decisions will be ordered numerically in descending order by score,
