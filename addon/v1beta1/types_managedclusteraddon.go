@@ -440,6 +440,19 @@ const (
 	AddonManifestAppliedReasonManifestsApplyFailed = "AddonManifestAppliedFailed"
 )
 
+// the reasons of condition ManagedClusterAddOnHostingManifestApplied, in addition to the
+// ManagedClusterAddOnManifestApplied reasons above
+const (
+	// AddonHostingManifestAppliedReasonClaimsPending is the reason of condition HostingManifestApplied
+	// indicating that work agent support or the apply result of a claim ManifestWork is still pending.
+	AddonHostingManifestAppliedReasonClaimsPending = "HostingResourceClaimsPending"
+
+	// AddonHostingManifestAppliedReasonResourceConflict is the reason of condition HostingManifestApplied
+	// indicating that an object on the hosting cluster is owned by another addon instance, or has no
+	// owner annotation.
+	AddonHostingManifestAppliedReasonResourceConflict = "HostingResourceConflict"
+)
+
 // the reasons of condition ManagedClusterAddOnHostingClusterValidity
 const (
 	// HostingClusterValidityReasonValid is the reason of condition HostingClusterValidity indicating the hosting
