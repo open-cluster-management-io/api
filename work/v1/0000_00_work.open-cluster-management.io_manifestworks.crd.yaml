@@ -220,8 +220,8 @@ spec:
                         ExpectedOwner makes the work agent check the owner annotation on the live object
                         before it applies the manifest, takes ownership of it, or deletes it. An object whose
                         annotation does not match is left unchanged and reported with the HostingResourceConflict
-                        reason. ResourceIdentifier must name exactly one object when this is set; the work agent
-                        rejects a ManifestConfigOption that sets this field and uses a wildcard in name or namespace.
+                        reason. ResourceIdentifier must name exactly one object when this is set; wildcards in
+                        name or namespace are not supported with this field.
                         It requires the ManifestWorkExpectedOwner feature gate on the work agent; a work agent
                         without it ignores this field.
                       properties:
@@ -462,6 +462,8 @@ spec:
                   3. Available represents workload in ManifestWork exists on the managed cluster.
                   4. Degraded represents the current state of workload does not match the desired
                   state for a certain period.
+                  5. HostingResourceClaimSupported represents the work agent supports the expectedOwner
+                  checks for the current generation of the work.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.

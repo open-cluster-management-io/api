@@ -139,6 +139,53 @@ var _ = ginkgo.Describe("AppliedManifestWork v1 API test", func() {
 			gomega.Expect(updated.Status.AppliedResources[0].ExpectedOwner).To(gomega.Equal(owner))
 		})
 
+		ginkgo.It("should allow AdoptIfUnannotated on applied resources only for namespaces", func() {
+			appliedWork := &workv1.AppliedManifestWork{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: appliedManifestWorkName,
+				},
+				Spec: workv1.AppliedManifestWorkSpec{
+					HubHash:          "test-hub-hash",
+					AgentID:          "test-agent",
+					ManifestWorkName: "test-manifestwork",
+				},
+			}
+
+			appliedManifestWork, err := hubWorkClient.WorkV1().AppliedManifestWorks().Create(context.TODO(), appliedWork, metav1.CreateOptions{})
+			gomega.Expect(err).ToNot(gomega.HaveOccurred())
+
+			owner := &workv1.ExpectedOwner{
+				AnnotationKey:  "addon.open-cluster-management.io/hosting-addon",
+				Value:          "cluster1/example-addon",
+				AdoptionPolicy: workv1.ExpectedOwnerAdoptionPolicyAdoptIfUnannotated,
+			}
+			appliedManifestWork.Status = workv1.AppliedManifestWorkStatus{
+				AppliedResources: []workv1.AppliedManifestResourceMeta{
+					{
+						ResourceIdentifier: workv1.ResourceIdentifier{
+							Group:    "rbac.authorization.k8s.io",
+							Resource: "clusterroles",
+							Name:     "example-addon",
+						},
+						Version:       "v1",
+						UID:           "clusterrole-uid-123",
+						ExpectedOwner: owner,
+					},
+				},
+			}
+
+			_, err = hubWorkClient.WorkV1().AppliedManifestWorks().UpdateStatus(context.TODO(), appliedManifestWork, metav1.UpdateOptions{})
+			gomega.Expect(err).To(gomega.HaveOccurred())
+			gomega.Expect(err.Error()).To(gomega.ContainSubstring("adoptionPolicy AdoptIfUnannotated is only allowed for namespaces"))
+
+			appliedManifestWork.Status.AppliedResources[0].ResourceIdentifier = workv1.ResourceIdentifier{
+				Resource: "namespaces",
+				Name:     "example-ns",
+			}
+			_, err = hubWorkClient.WorkV1().AppliedManifestWorks().UpdateStatus(context.TODO(), appliedManifestWork, metav1.UpdateOptions{})
+			gomega.Expect(err).ToNot(gomega.HaveOccurred())
+		})
+
 		ginkgo.It("should handle complex status with multiple resources", func() {
 			appliedWork := &workv1.AppliedManifestWork{
 				ObjectMeta: metav1.ObjectMeta{

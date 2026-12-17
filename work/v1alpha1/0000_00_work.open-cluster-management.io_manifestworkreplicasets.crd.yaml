@@ -254,8 +254,8 @@ spec:
                             ExpectedOwner makes the work agent check the owner annotation on the live object
                             before it applies the manifest, takes ownership of it, or deletes it. An object whose
                             annotation does not match is left unchanged and reported with the HostingResourceConflict
-                            reason. ResourceIdentifier must name exactly one object when this is set; the work agent
-                            rejects a ManifestConfigOption that sets this field and uses a wildcard in name or namespace.
+                            reason. ResourceIdentifier must name exactly one object when this is set; wildcards in
+                            name or namespace are not supported with this field.
                             It requires the ManifestWorkExpectedOwner feature gate on the work agent; a work agent
                             without it ignores this field.
                           properties:

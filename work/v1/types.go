@@ -128,8 +128,8 @@ type ManifestConfigOption struct {
 	// ExpectedOwner makes the work agent check the owner annotation on the live object
 	// before it applies the manifest, takes ownership of it, or deletes it. An object whose
 	// annotation does not match is left unchanged and reported with the HostingResourceConflict
-	// reason. ResourceIdentifier must name exactly one object when this is set; the work agent
-	// rejects a ManifestConfigOption that sets this field and uses a wildcard in name or namespace.
+	// reason. ResourceIdentifier must name exactly one object when this is set; wildcards in
+	// name or namespace are not supported with this field.
 	// It requires the ManifestWorkExpectedOwner feature gate on the work agent; a work agent
 	// without it ignores this field.
 	// +optional
@@ -521,6 +521,7 @@ type ManifestResourceMeta struct {
 
 // AppliedManifestResourceMeta represents the group, version, resource, name and namespace of a resource.
 // Since these resources have been created, they must have valid group, version, resource, namespace, and name.
+// +kubebuilder:validation:XValidation:rule="!has(self.expectedOwner) || !has(self.expectedOwner.adoptionPolicy) || self.expectedOwner.adoptionPolicy != 'AdoptIfUnannotated' || ((!has(self.group) || self.group == \"\") && self.resource == 'namespaces')",message="adoptionPolicy AdoptIfUnannotated is only allowed for namespaces"
 type AppliedManifestResourceMeta struct {
 	ResourceIdentifier `json:",inline"`
 
@@ -550,6 +551,8 @@ type ManifestWorkStatus struct {
 	// 3. Available represents workload in ManifestWork exists on the managed cluster.
 	// 4. Degraded represents the current state of workload does not match the desired
 	// state for a certain period.
+	// 5. HostingResourceClaimSupported represents the work agent supports the expectedOwner
+	// checks for the current generation of the work.
 	// +listType=map
 	// +listMapKey=type
 	Conditions []metav1.Condition `json:"conditions,omitempty"`

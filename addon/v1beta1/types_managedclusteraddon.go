@@ -448,8 +448,9 @@ const (
 	AddonHostingManifestAppliedReasonClaimsPending = "HostingResourceClaimsPending"
 
 	// AddonHostingManifestAppliedReasonResourceConflict is the reason of condition HostingManifestApplied
-	// indicating that an object on the hosting cluster is owned by another addon instance, or has no
-	// owner annotation.
+	// indicating that an object on the hosting cluster has an owner annotation with a different value
+	// than this addon instance, or an addon-supplied manifest targets an object without the owner
+	// annotation.
 	AddonHostingManifestAppliedReasonResourceConflict = "HostingResourceConflict"
 )
 

@@ -137,6 +137,13 @@ spec:
                   - resource
                   - version
                   type: object
+                  x-kubernetes-validations:
+                  - message: adoptionPolicy AdoptIfUnannotated is only allowed for
+                      namespaces
+                    rule: '!has(self.expectedOwner) || !has(self.expectedOwner.adoptionPolicy)
+                      || self.expectedOwner.adoptionPolicy != ''AdoptIfUnannotated''
+                      || ((!has(self.group) || self.group == "") && self.resource
+                      == ''namespaces'')'
                 type: array
               evictionStartTime:
                 description: |-
