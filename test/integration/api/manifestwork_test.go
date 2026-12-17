@@ -615,3 +615,105 @@ var _ = ginkgo.Describe("ManifestWork v1 Enhanced API test", func() {
 		})
 	})
 })
+
+var _ = ginkgo.Describe("ManifestWork expectedOwner API test", func() {
+	const (
+		ownerKey         = "addon.open-cluster-management.io/hosting-addon"
+		ownerValue       = "cluster1/example-addon"
+		adoptionMessage  = "adoptionPolicy AdoptIfUnannotated is only allowed for namespaces"
+		clusterRoleGroup = "rbac.authorization.k8s.io"
+	)
+
+	var manifestWorkName string
+
+	ginkgo.BeforeEach(func() {
+		manifestWorkName = fmt.Sprintf("manifestwork-%s", rand.String(5))
+	})
+
+	newWork := func(configs ...workv1.ManifestConfigOption) *workv1.ManifestWork {
+		return &workv1.ManifestWork{
+			ObjectMeta: metav1.ObjectMeta{Name: manifestWorkName},
+			Spec:       workv1.ManifestWorkSpec{ManifestConfigs: configs},
+		}
+	}
+
+	create := func(work *workv1.ManifestWork) (*workv1.ManifestWork, error) {
+		return hubWorkClient.WorkV1().ManifestWorks(testNamespace).Create(context.TODO(), work, metav1.CreateOptions{})
+	}
+
+	ginkgo.It("should accept expectedOwner on an exact resource and default adoptionPolicy to None", func() {
+		created, err := create(newWork(workv1.ManifestConfigOption{
+			ResourceIdentifier: workv1.ResourceIdentifier{Group: clusterRoleGroup, Resource: "clusterroles", Name: "example-addon"},
+			ExpectedOwner:      &workv1.ExpectedOwner{AnnotationKey: ownerKey, Value: ownerValue},
+		}))
+		gomega.Expect(err).ToNot(gomega.HaveOccurred())
+		gomega.Expect(created.Spec.ManifestConfigs[0].ExpectedOwner.AdoptionPolicy).
+			To(gomega.Equal(workv1.ExpectedOwnerAdoptionPolicyNone))
+	})
+
+	ginkgo.It("should accept AdoptIfUnannotated for namespaces", func() {
+		_, err := create(newWork(workv1.ManifestConfigOption{
+			ResourceIdentifier: workv1.ResourceIdentifier{Resource: "namespaces", Name: "example-ns"},
+			ExpectedOwner: &workv1.ExpectedOwner{
+				AnnotationKey:  ownerKey,
+				Value:          ownerValue,
+				AdoptionPolicy: workv1.ExpectedOwnerAdoptionPolicyAdoptIfUnannotated,
+			},
+		}))
+		gomega.Expect(err).ToNot(gomega.HaveOccurred())
+	})
+
+	ginkgo.It("should reject AdoptIfUnannotated for other resources", func() {
+		for _, id := range []workv1.ResourceIdentifier{
+			{Group: clusterRoleGroup, Resource: "clusterroles", Name: "example-addon"},
+			{Group: "example.io", Resource: "namespaces", Name: "example-ns"},
+		} {
+			_, err := create(newWork(workv1.ManifestConfigOption{
+				ResourceIdentifier: id,
+				ExpectedOwner: &workv1.ExpectedOwner{
+					AnnotationKey:  ownerKey,
+					Value:          ownerValue,
+					AdoptionPolicy: workv1.ExpectedOwnerAdoptionPolicyAdoptIfUnannotated,
+				},
+			}))
+			gomega.Expect(err).To(gomega.HaveOccurred(), "resource %s/%s", id.Group, id.Resource)
+			gomega.Expect(err.Error()).To(gomega.ContainSubstring(adoptionMessage))
+		}
+	})
+
+	ginkgo.It("should reject an empty annotationKey, an empty value and an unknown adoptionPolicy", func() {
+		for _, owner := range []workv1.ExpectedOwner{
+			{AnnotationKey: "", Value: ownerValue},
+			{AnnotationKey: ownerKey, Value: ""},
+			{AnnotationKey: ownerKey, Value: ownerValue, AdoptionPolicy: "Always"},
+		} {
+			_, err := create(newWork(workv1.ManifestConfigOption{
+				ResourceIdentifier: workv1.ResourceIdentifier{Resource: "namespaces", Name: "example-ns"},
+				ExpectedOwner:      &owner,
+			}))
+			gomega.Expect(err).To(gomega.HaveOccurred(), "owner %+v", owner)
+		}
+	})
+
+	// The typed client always sends group, so this request omits it to cover the has()
+	// check in the validation rule.
+	ginkgo.It("should validate a request that omits group", func() {
+		raw := func(resource, name, adoption string) []byte {
+			return []byte(fmt.Sprintf(`{"apiVersion":"work.open-cluster-management.io/v1","kind":"ManifestWork",`+
+				`"metadata":{"name":%q},"spec":{"manifestConfigs":[{"resourceIdentifier":{"resource":%q,"name":%q},`+
+				`"expectedOwner":{"annotationKey":%q,"value":%q,"adoptionPolicy":%q}}]}}`,
+				manifestWorkName+"-"+rand.String(3), resource, name, ownerKey, ownerValue, adoption))
+		}
+		post := func(body []byte) error {
+			return hubWorkClient.WorkV1().RESTClient().Post().
+				Namespace(testNamespace).Resource("manifestworks").
+				Body(body).Do(context.TODO()).Error()
+		}
+
+		gomega.Expect(post(raw("namespaces", "example-ns", "AdoptIfUnannotated"))).To(gomega.Succeed())
+
+		err := post(raw("clusterroles", "example-addon", "AdoptIfUnannotated"))
+		gomega.Expect(err).To(gomega.HaveOccurred())
+		gomega.Expect(err.Error()).To(gomega.ContainSubstring(adoptionMessage))
+	})
+})

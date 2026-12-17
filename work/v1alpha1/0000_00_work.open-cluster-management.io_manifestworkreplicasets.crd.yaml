@@ -249,6 +249,40 @@ spec:
                           x-kubernetes-list-map-keys:
                           - condition
                           x-kubernetes-list-type: map
+                        expectedOwner:
+                          description: |-
+                            ExpectedOwner makes the work agent check the owner annotation on the live object
+                            before it applies the manifest, takes ownership of it, or deletes it. An object whose
+                            annotation does not match is left unchanged and reported with the HostingResourceConflict
+                            reason. ResourceIdentifier must name exactly one object when this is set; the work agent
+                            rejects a ManifestConfigOption that sets this field and uses a wildcard in name or namespace.
+                            It requires the ManifestWorkExpectedOwner feature gate on the work agent; a work agent
+                            without it ignores this field.
+                          properties:
+                            adoptionPolicy:
+                              default: None
+                              description: |-
+                                AdoptionPolicy defines what the work agent does with an existing object that has no
+                                owner annotation. None leaves it unchanged and reports a conflict. AdoptIfUnannotated
+                                sets the annotation to Value once per object UID, and is only allowed for namespaces.
+                              enum:
+                              - None
+                              - AdoptIfUnannotated
+                              type: string
+                            annotationKey:
+                              description: AnnotationKey is the annotation that records
+                                the owner on the object.
+                              maxLength: 317
+                              minLength: 1
+                              type: string
+                            value:
+                              description: Value is the expected value of the annotation.
+                              minLength: 1
+                              type: string
+                          required:
+                          - annotationKey
+                          - value
+                          type: object
                         feedbackRules:
                           description: |-
                             FeedbackRules defines what resource status field should be returned. If it is not set or empty,
@@ -428,6 +462,13 @@ spec:
                       required:
                       - resourceIdentifier
                       type: object
+                      x-kubernetes-validations:
+                      - message: adoptionPolicy AdoptIfUnannotated is only allowed
+                          for namespaces
+                        rule: '!has(self.expectedOwner) || !has(self.expectedOwner.adoptionPolicy)
+                          || self.expectedOwner.adoptionPolicy != ''AdoptIfUnannotated''
+                          || ((!has(self.resourceIdentifier.group) || self.resourceIdentifier.group
+                          == "") && self.resourceIdentifier.resource == ''namespaces'')'
                     type: array
                   workload:
                     description: workload represents the manifest workload to be deployed

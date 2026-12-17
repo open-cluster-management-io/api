@@ -77,6 +77,35 @@ spec:
                     AppliedManifestResourceMeta represents the group, version, resource, name and namespace of a resource.
                     Since these resources have been created, they must have valid group, version, resource, namespace, and name.
                   properties:
+                    expectedOwner:
+                      description: |-
+                        ExpectedOwner is copied from the manifest config by the work agent, so the owner can
+                        still be checked when the resource is deleted after the ManifestWork is gone.
+                      properties:
+                        adoptionPolicy:
+                          default: None
+                          description: |-
+                            AdoptionPolicy defines what the work agent does with an existing object that has no
+                            owner annotation. None leaves it unchanged and reports a conflict. AdoptIfUnannotated
+                            sets the annotation to Value once per object UID, and is only allowed for namespaces.
+                          enum:
+                          - None
+                          - AdoptIfUnannotated
+                          type: string
+                        annotationKey:
+                          description: AnnotationKey is the annotation that records
+                            the owner on the object.
+                          maxLength: 317
+                          minLength: 1
+                          type: string
+                        value:
+                          description: Value is the expected value of the annotation.
+                          minLength: 1
+                          type: string
+                      required:
+                      - annotationKey
+                      - value
+                      type: object
                     group:
                       description: |-
                         Group is the API Group of the Kubernetes resource,

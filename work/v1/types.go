@@ -95,6 +95,7 @@ type DeleteOption struct {
 }
 
 // ManifestConfigOption represents the configurations of a manifest defined in workload field.
+// +kubebuilder:validation:XValidation:rule="!has(self.expectedOwner) || !has(self.expectedOwner.adoptionPolicy) || self.expectedOwner.adoptionPolicy != 'AdoptIfUnannotated' || ((!has(self.resourceIdentifier.group) || self.resourceIdentifier.group == \"\") && self.resourceIdentifier.resource == 'namespaces')",message="adoptionPolicy AdoptIfUnannotated is only allowed for namespaces"
 type ManifestConfigOption struct {
 	// ResourceIdentifier represents the group, resource, name and namespace of a resoure.
 	// iff this refers to a resource not created by this manifest work, the related rules will not be executed.
@@ -123,7 +124,53 @@ type ManifestConfigOption struct {
 	// +kubebuilder:default=Poll
 	// +optional
 	FeedbackScrapeType FeedbackScrapeType `json:"feedbackScrapeType,omitempty"`
+
+	// ExpectedOwner makes the work agent check the owner annotation on the live object
+	// before it applies the manifest, takes ownership of it, or deletes it. An object whose
+	// annotation does not match is left unchanged and reported with the HostingResourceConflict
+	// reason. ResourceIdentifier must name exactly one object when this is set; the work agent
+	// rejects a ManifestConfigOption that sets this field and uses a wildcard in name or namespace.
+	// It requires the ManifestWorkExpectedOwner feature gate on the work agent; a work agent
+	// without it ignores this field.
+	// +optional
+	ExpectedOwner *ExpectedOwner `json:"expectedOwner,omitempty"`
 }
+
+// ExpectedOwner identifies the owner a manifest must have on the managed cluster.
+type ExpectedOwner struct {
+	// AnnotationKey is the annotation that records the owner on the object.
+	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=317
+	// +required
+	AnnotationKey string `json:"annotationKey"`
+
+	// Value is the expected value of the annotation.
+	// +kubebuilder:validation:Required
+	// +kubebuilder:validation:MinLength=1
+	// +required
+	Value string `json:"value"`
+
+	// AdoptionPolicy defines what the work agent does with an existing object that has no
+	// owner annotation. None leaves it unchanged and reports a conflict. AdoptIfUnannotated
+	// sets the annotation to Value once per object UID, and is only allowed for namespaces.
+	// +kubebuilder:validation:Enum=None;AdoptIfUnannotated
+	// +kubebuilder:default=None
+	// +optional
+	AdoptionPolicy ExpectedOwnerAdoptionPolicy `json:"adoptionPolicy,omitempty"`
+}
+
+// ExpectedOwnerAdoptionPolicy defines how an existing object without the owner annotation is handled.
+type ExpectedOwnerAdoptionPolicy string
+
+const (
+	// ExpectedOwnerAdoptionPolicyNone leaves an object without the owner annotation unchanged.
+	ExpectedOwnerAdoptionPolicyNone ExpectedOwnerAdoptionPolicy = "None"
+
+	// ExpectedOwnerAdoptionPolicyAdoptIfUnannotated sets the owner annotation on an object that
+	// has none, once per object UID.
+	ExpectedOwnerAdoptionPolicyAdoptIfUnannotated ExpectedOwnerAdoptionPolicy = "AdoptIfUnannotated"
+)
 
 // +kubebuilder:validation:XValidation:rule="self.type != 'CEL' || self.condition != \"\"",message="Condition is required for CEL rules"
 type ConditionRule struct {
@@ -487,6 +534,11 @@ type AppliedManifestResourceMeta struct {
 	// It is not directly settable by a client.
 	// +optional
 	UID string `json:"uid,omitempty"`
+
+	// ExpectedOwner is copied from the manifest config by the work agent, so the owner can
+	// still be checked when the resource is deleted after the ManifestWork is gone.
+	// +optional
+	ExpectedOwner *ExpectedOwner `json:"expectedOwner,omitempty"`
 }
 
 // ManifestWorkStatus represents the current status of managed cluster ManifestWork.
@@ -540,6 +592,9 @@ const (
 	// WorkDeleting represents that the work is being deleted by the agent currently.
 	// This condition is added only when the work's deletion timestamp is not nil.
 	WorkDeleting = "Deleting"
+	// WorkHostingResourceClaimSupported represents that the work agent supports the
+	// expectedOwner checks for the current generation of the work.
+	WorkHostingResourceClaimSupported string = "HostingResourceClaimSupported"
 )
 
 // Work condition reasons
@@ -657,6 +712,9 @@ const (
 	// AppliedManifestSSAIgnoreFieldError is set when server-side apply fails due to ignoreFields processing errors
 	// This includes JSON Pointer errors, JQ expression errors (timeout, type mismatch, runtime errors), etc.
 	AppliedManifestSSAIgnoreFieldError string = "AppliedManifestSSAIgnoreFieldError"
+	// AppliedManifestHostingResourceConflict is set when the live object does not have the
+	// owner declared in expectedOwner, so the manifest was not applied.
+	AppliedManifestHostingResourceConflict string = "HostingResourceConflict"
 )
 
 // Manifest condition reasons for condition rule evaluation
