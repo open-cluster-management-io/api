@@ -322,6 +322,28 @@ var _ = ginkgo.Describe("AppliedManifestWork v1 API test", func() {
 			}
 		})
 
+		ginkgo.It("should limit the annotationKey prefix to 253 characters", func() {
+			for _, c := range []struct {
+				prefix, name int
+				valid        bool
+			}{
+				{0, 63, true}, {253, 1, true}, {253, 63, true}, {254, 1, false}, {254, 62, false}, {255, 1, false},
+			} {
+				o := owner(workv1.ExpectedOwnerAdoptionPolicyNone)
+				o.AnnotationKey = annotationKeyOfLength(c.prefix, c.name)
+				err := updateStatus(workv1.AppliedManifestResourceMeta{
+					ResourceIdentifier: roleID, Version: "v1", UID: "uid-1", ExpectedOwner: o,
+				})
+				if c.valid {
+					gomega.Expect(err).ToNot(gomega.HaveOccurred(), "prefix %d, name %d", c.prefix, c.name)
+					continue
+				}
+				gomega.Expect(err).To(gomega.HaveOccurred(), "prefix %d, name %d", c.prefix, c.name)
+				gomega.Expect(err.Error()).To(gomega.ContainSubstring("expectedOwner.annotationKey: Invalid value"),
+					"prefix %d, name %d", c.prefix, c.name)
+			}
+		})
+
 		ginkgo.It("should allow AdoptIfUnannotated only for core v1 namespaces without a namespace field", func() {
 			adopt := owner(workv1.ExpectedOwnerAdoptionPolicyAdoptIfUnannotated)
 			withNamespace := namespaceID

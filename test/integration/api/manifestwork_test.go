@@ -732,6 +732,30 @@ var _ = ginkgo.Describe("ManifestWork expectedOwner API test", func() {
 		}
 	})
 
+	ginkgo.It("should limit the annotationKey prefix to 253 characters", func() {
+		for i, c := range []struct {
+			prefix, name int
+			valid        bool
+		}{
+			{0, 63, true}, {253, 1, true}, {253, 63, true}, {254, 1, false}, {254, 62, false}, {255, 1, false},
+		} {
+			key := annotationKeyOfLength(c.prefix, c.name)
+			work := newWork(workv1.ManifestConfigOption{
+				ResourceIdentifier: workv1.ResourceIdentifier{Resource: "namespaces", Name: "example-ns"},
+				ExpectedOwner:      &workv1.ExpectedOwner{AnnotationKey: key, Value: ownerValue},
+			})
+			work.Name = fmt.Sprintf("%s-prefix-%d", manifestWorkName, i)
+			_, err := create(work)
+			if c.valid {
+				gomega.Expect(err).ToNot(gomega.HaveOccurred(), "prefix %d, name %d", c.prefix, c.name)
+				continue
+			}
+			gomega.Expect(err).To(gomega.HaveOccurred(), "prefix %d, name %d", c.prefix, c.name)
+			gomega.Expect(err.Error()).To(gomega.ContainSubstring(
+				"spec.manifestConfigs[0].expectedOwner.annotationKey: Invalid value"), "prefix %d, name %d", c.prefix, c.name)
+		}
+	})
+
 	ginkgo.It("should reject an empty or \"*\" resource or name with expectedOwner", func() {
 		for _, id := range []workv1.ResourceIdentifier{
 			{Group: clusterRoleGroup, Resource: "clusterroles", Name: ""},
@@ -793,3 +817,15 @@ var _ = ginkgo.Describe("ManifestWork expectedOwner API test", func() {
 		gomega.Expect(err.Error()).To(gomega.ContainSubstring(adoptionMessage))
 	})
 })
+
+// annotationKeyOfLength returns an annotation key with a DNS subdomain prefix of prefixLen
+// characters (none when 0) and a name of nameLen characters.
+func annotationKeyOfLength(prefixLen, nameLen int) string {
+	name := strings.Repeat("a", nameLen)
+	if prefixLen == 0 {
+		return name
+	}
+	prefix := []byte(strings.Repeat("a.", prefixLen/2+1)[:prefixLen])
+	prefix[prefixLen-1] = 'a'
+	return string(prefix) + "/" + name
+}

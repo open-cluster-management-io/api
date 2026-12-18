@@ -100,13 +100,15 @@ spec:
                           - AdoptIfUnannotated
                           type: string
                         annotationKey:
+                          allOf:
+                          - pattern: ^[^/]{1,253}(/|$)
+                          - pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$
                           description: |-
                             AnnotationKey is the annotation that records the owner on the object. It must be a valid
                             Kubernetes annotation key: an optional DNS subdomain prefix and "/", followed by a name of
                             at most 63 characters.
                           maxLength: 317
                           minLength: 1
-                          pattern: ^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$
                           type: string
                         value:
                           description: Value is the expected value of the annotation.
