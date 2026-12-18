@@ -4,6 +4,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -615,3 +616,216 @@ var _ = ginkgo.Describe("ManifestWork v1 Enhanced API test", func() {
 		})
 	})
 })
+
+var _ = ginkgo.Describe("ManifestWork expectedOwner API test", func() {
+	const (
+		ownerKey          = "addon.open-cluster-management.io/hosting-addon"
+		ownerValue        = "cluster1/example-addon"
+		adoptionMessage   = "adoptionPolicy AdoptIfUnannotated is only allowed for namespaces"
+		identifierMessage = "expectedOwner requires a resourceIdentifier with a resource and a name"
+		clusterRoleGroup  = "rbac.authorization.k8s.io"
+	)
+
+	var manifestWorkName string
+
+	ginkgo.BeforeEach(func() {
+		manifestWorkName = fmt.Sprintf("manifestwork-%s", rand.String(5))
+	})
+
+	newWork := func(configs ...workv1.ManifestConfigOption) *workv1.ManifestWork {
+		return &workv1.ManifestWork{
+			ObjectMeta: metav1.ObjectMeta{Name: manifestWorkName},
+			Spec:       workv1.ManifestWorkSpec{ManifestConfigs: configs},
+		}
+	}
+
+	create := func(work *workv1.ManifestWork) (*workv1.ManifestWork, error) {
+		return hubWorkClient.WorkV1().ManifestWorks(testNamespace).Create(context.TODO(), work, metav1.CreateOptions{})
+	}
+
+	ginkgo.It("should accept expectedOwner on an exact resource and default adoptionPolicy to None", func() {
+		created, err := create(newWork(workv1.ManifestConfigOption{
+			ResourceIdentifier: workv1.ResourceIdentifier{Group: clusterRoleGroup, Resource: "clusterroles", Name: "example-addon"},
+			ExpectedOwner:      &workv1.ExpectedOwner{AnnotationKey: ownerKey, Value: ownerValue},
+		}))
+		gomega.Expect(err).ToNot(gomega.HaveOccurred())
+		gomega.Expect(created.Spec.ManifestConfigs[0].ExpectedOwner.AdoptionPolicy).
+			To(gomega.Equal(workv1.ExpectedOwnerAdoptionPolicyNone))
+	})
+
+	ginkgo.It("should accept AdoptIfUnannotated for namespaces", func() {
+		_, err := create(newWork(workv1.ManifestConfigOption{
+			ResourceIdentifier: workv1.ResourceIdentifier{Resource: "namespaces", Name: "example-ns"},
+			ExpectedOwner: &workv1.ExpectedOwner{
+				AnnotationKey:  ownerKey,
+				Value:          ownerValue,
+				AdoptionPolicy: workv1.ExpectedOwnerAdoptionPolicyAdoptIfUnannotated,
+			},
+		}))
+		gomega.Expect(err).ToNot(gomega.HaveOccurred())
+	})
+
+	ginkgo.It("should reject AdoptIfUnannotated for other resources", func() {
+		for _, id := range []workv1.ResourceIdentifier{
+			{Group: clusterRoleGroup, Resource: "clusterroles", Name: "example-addon"},
+			{Group: "example.io", Resource: "namespaces", Name: "example-ns"},
+		} {
+			_, err := create(newWork(workv1.ManifestConfigOption{
+				ResourceIdentifier: id,
+				ExpectedOwner: &workv1.ExpectedOwner{
+					AnnotationKey:  ownerKey,
+					Value:          ownerValue,
+					AdoptionPolicy: workv1.ExpectedOwnerAdoptionPolicyAdoptIfUnannotated,
+				},
+			}))
+			gomega.Expect(err).To(gomega.HaveOccurred(), "resource %s/%s", id.Group, id.Resource)
+			gomega.Expect(err.Error()).To(gomega.ContainSubstring(adoptionMessage))
+		}
+	})
+
+	ginkgo.It("should reject an empty annotationKey, an empty value and an unknown adoptionPolicy", func() {
+		for _, c := range []struct {
+			owner workv1.ExpectedOwner
+			want  string
+		}{
+			{owner: workv1.ExpectedOwner{AnnotationKey: "", Value: ownerValue},
+				want: "spec.manifestConfigs[0].expectedOwner.annotationKey: Invalid value"},
+			{owner: workv1.ExpectedOwner{AnnotationKey: ownerKey, Value: ""},
+				want: "spec.manifestConfigs[0].expectedOwner.value: Invalid value"},
+			{owner: workv1.ExpectedOwner{AnnotationKey: ownerKey, Value: ownerValue, AdoptionPolicy: "Always"},
+				want: "spec.manifestConfigs[0].expectedOwner.adoptionPolicy: Unsupported value"},
+		} {
+			_, err := create(newWork(workv1.ManifestConfigOption{
+				ResourceIdentifier: workv1.ResourceIdentifier{Resource: "namespaces", Name: "example-ns"},
+				ExpectedOwner:      &c.owner,
+			}))
+			gomega.Expect(err).To(gomega.HaveOccurred(), "owner %+v", c.owner)
+			gomega.Expect(err.Error()).To(gomega.ContainSubstring(c.want))
+		}
+	})
+
+	ginkgo.It("should validate the annotationKey syntax", func() {
+		for _, key := range []string{
+			"bad/key/extra",
+			strings.Repeat("a", 64),
+			"example.com/" + strings.Repeat("a", 64),
+			"Example.com/owner",
+			"-owner",
+			"example.com/",
+		} {
+			_, err := create(newWork(workv1.ManifestConfigOption{
+				ResourceIdentifier: workv1.ResourceIdentifier{Resource: "namespaces", Name: "example-ns"},
+				ExpectedOwner:      &workv1.ExpectedOwner{AnnotationKey: key, Value: ownerValue},
+			}))
+			gomega.Expect(err).To(gomega.HaveOccurred(), "key %q", key)
+			gomega.Expect(err.Error()).To(gomega.ContainSubstring(
+				"spec.manifestConfigs[0].expectedOwner.annotationKey: Invalid value"), "key %q", key)
+		}
+		for i, key := range []string{ownerKey, "owner", strings.Repeat("a", 63), "example.com/Owner_1.x"} {
+			work := newWork(workv1.ManifestConfigOption{
+				ResourceIdentifier: workv1.ResourceIdentifier{Resource: "namespaces", Name: "example-ns"},
+				ExpectedOwner:      &workv1.ExpectedOwner{AnnotationKey: key, Value: ownerValue},
+			})
+			work.Name = fmt.Sprintf("%s-%d", manifestWorkName, i)
+			_, err := create(work)
+			gomega.Expect(err).ToNot(gomega.HaveOccurred(), "key %q", key)
+		}
+	})
+
+	ginkgo.It("should limit the annotationKey prefix to 253 characters", func() {
+		for i, c := range []struct {
+			prefix, name int
+			valid        bool
+		}{
+			{0, 63, true}, {253, 1, true}, {253, 63, true}, {254, 1, false}, {254, 62, false}, {255, 1, false},
+		} {
+			key := annotationKeyOfLength(c.prefix, c.name)
+			work := newWork(workv1.ManifestConfigOption{
+				ResourceIdentifier: workv1.ResourceIdentifier{Resource: "namespaces", Name: "example-ns"},
+				ExpectedOwner:      &workv1.ExpectedOwner{AnnotationKey: key, Value: ownerValue},
+			})
+			work.Name = fmt.Sprintf("%s-prefix-%d", manifestWorkName, i)
+			_, err := create(work)
+			if c.valid {
+				gomega.Expect(err).ToNot(gomega.HaveOccurred(), "prefix %d, name %d", c.prefix, c.name)
+				continue
+			}
+			gomega.Expect(err).To(gomega.HaveOccurred(), "prefix %d, name %d", c.prefix, c.name)
+			gomega.Expect(err.Error()).To(gomega.ContainSubstring(
+				"spec.manifestConfigs[0].expectedOwner.annotationKey: Invalid value"), "prefix %d, name %d", c.prefix, c.name)
+		}
+	})
+
+	ginkgo.It("should reject an empty or \"*\" resource or name with expectedOwner", func() {
+		for _, id := range []workv1.ResourceIdentifier{
+			{Group: clusterRoleGroup, Resource: "clusterroles", Name: ""},
+			{Group: clusterRoleGroup, Resource: "", Name: "example-addon"},
+			{Group: clusterRoleGroup, Resource: "clusterroles", Name: "*"},
+			{Group: clusterRoleGroup, Resource: "*", Name: "example-addon"},
+		} {
+			_, err := create(newWork(workv1.ManifestConfigOption{
+				ResourceIdentifier: id,
+				ExpectedOwner:      &workv1.ExpectedOwner{AnnotationKey: ownerKey, Value: ownerValue},
+			}))
+			gomega.Expect(err).To(gomega.HaveOccurred(), "identifier %+v", id)
+			gomega.Expect(err.Error()).To(gomega.ContainSubstring(identifierMessage), "identifier %+v", id)
+		}
+	})
+
+	ginkgo.It("should keep accepting wildcard configs without expectedOwner", func() {
+		_, err := create(newWork(
+			workv1.ManifestConfigOption{ResourceIdentifier: workv1.ResourceIdentifier{Resource: "*", Namespace: "*", Name: "*"},
+				FeedbackScrapeType: workv1.FeedbackPollType},
+			workv1.ManifestConfigOption{ResourceIdentifier: workv1.ResourceIdentifier{Resource: "configmaps", Namespace: "ns-*", Name: "cm-*"},
+				FeedbackScrapeType: workv1.FeedbackPollType},
+		))
+		gomega.Expect(err).ToNot(gomega.HaveOccurred())
+	})
+
+	ginkgo.It("should reject AdoptIfUnannotated for a namespaces identifier with a namespace", func() {
+		_, err := create(newWork(workv1.ManifestConfigOption{
+			ResourceIdentifier: workv1.ResourceIdentifier{Resource: "namespaces", Namespace: "team1", Name: "example-ns"},
+			ExpectedOwner: &workv1.ExpectedOwner{
+				AnnotationKey:  ownerKey,
+				Value:          ownerValue,
+				AdoptionPolicy: workv1.ExpectedOwnerAdoptionPolicyAdoptIfUnannotated,
+			},
+		}))
+		gomega.Expect(err).To(gomega.HaveOccurred())
+		gomega.Expect(err.Error()).To(gomega.ContainSubstring(adoptionMessage))
+	})
+
+	// The typed client always sends group and namespace, so this request omits both to cover the
+	// has() checks in the validation rules.
+	ginkgo.It("should validate a request that omits group", func() {
+		raw := func(resource, name, adoption string) []byte {
+			return []byte(fmt.Sprintf(`{"apiVersion":"work.open-cluster-management.io/v1","kind":"ManifestWork",`+
+				`"metadata":{"name":%q},"spec":{"manifestConfigs":[{"resourceIdentifier":{"resource":%q,"name":%q},`+
+				`"expectedOwner":{"annotationKey":%q,"value":%q,"adoptionPolicy":%q}}]}}`,
+				manifestWorkName+"-"+rand.String(3), resource, name, ownerKey, ownerValue, adoption))
+		}
+		post := func(body []byte) error {
+			return hubWorkClient.WorkV1().RESTClient().Post().
+				Namespace(testNamespace).Resource("manifestworks").
+				Body(body).Do(context.TODO()).Error()
+		}
+
+		gomega.Expect(post(raw("namespaces", "example-ns", "AdoptIfUnannotated"))).To(gomega.Succeed())
+
+		err := post(raw("clusterroles", "example-addon", "AdoptIfUnannotated"))
+		gomega.Expect(err).To(gomega.HaveOccurred())
+		gomega.Expect(err.Error()).To(gomega.ContainSubstring(adoptionMessage))
+	})
+})
+
+// annotationKeyOfLength returns an annotation key with a DNS subdomain prefix of prefixLen
+// characters (none when 0) and a name of nameLen characters.
+func annotationKeyOfLength(prefixLen, nameLen int) string {
+	name := strings.Repeat("a", nameLen)
+	if prefixLen == 0 {
+		return name
+	}
+	prefix := []byte(strings.Repeat("a.", prefixLen/2+1)[:prefixLen])
+	prefix[prefixLen-1] = 'a'
+	return string(prefix) + "/" + name
+}
