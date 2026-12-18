@@ -269,4 +269,75 @@ var _ = ginkgo.Describe("AppliedManifestWork v1 API test", func() {
 			gomega.Expect(appliedManifestWork.Spec.HubHash).Should(gomega.Equal("test-hub-hash"))
 		})
 	})
+
+	ginkgo.Context("AppliedManifestWork expectedOwner validation", func() {
+		owner := func(policy workv1.ExpectedOwnerAdoptionPolicy) *workv1.ExpectedOwner {
+			return &workv1.ExpectedOwner{
+				AnnotationKey:  "addon.open-cluster-management.io/hosting-addon",
+				Value:          "cluster1/example-addon",
+				AdoptionPolicy: policy,
+			}
+		}
+		updateStatus := func(resources ...workv1.AppliedManifestResourceMeta) error {
+			created, err := hubWorkClient.WorkV1().AppliedManifestWorks().Create(context.TODO(), &workv1.AppliedManifestWork{
+				ObjectMeta: metav1.ObjectMeta{Name: appliedManifestWorkName + "-" + rand.String(3)},
+				Spec: workv1.AppliedManifestWorkSpec{
+					HubHash: "test-hub-hash", AgentID: "test-agent", ManifestWorkName: "test-manifestwork",
+				},
+			}, metav1.CreateOptions{})
+			gomega.Expect(err).ToNot(gomega.HaveOccurred())
+			created.Status.AppliedResources = resources
+			_, err = hubWorkClient.WorkV1().AppliedManifestWorks().UpdateStatus(context.TODO(), created, metav1.UpdateOptions{})
+			return err
+		}
+		namespaceID := workv1.ResourceIdentifier{Resource: "namespaces", Name: "example-ns"}
+		roleID := workv1.ResourceIdentifier{Group: "rbac.authorization.k8s.io", Resource: "clusterroles", Name: "example-addon"}
+
+		ginkgo.It("should keep accepting applied resources without expectedOwner and uid", func() {
+			gomega.Expect(updateStatus(workv1.AppliedManifestResourceMeta{ResourceIdentifier: roleID, Version: "v1"})).To(gomega.Succeed())
+		})
+
+		// uid is omitempty, so an empty uid is sent as an omitted one.
+		ginkgo.It("should require a uid with expectedOwner", func() {
+			err := updateStatus(workv1.AppliedManifestResourceMeta{
+				ResourceIdentifier: roleID, Version: "v1",
+				ExpectedOwner: owner(workv1.ExpectedOwnerAdoptionPolicyNone),
+			})
+			gomega.Expect(err).To(gomega.HaveOccurred())
+			gomega.Expect(err.Error()).To(gomega.ContainSubstring("expectedOwner requires a uid"))
+		})
+
+		ginkgo.It("should reject an empty or \"*\" resource or name with expectedOwner", func() {
+			for _, id := range []workv1.ResourceIdentifier{
+				{Group: "rbac.authorization.k8s.io", Resource: "clusterroles", Name: "*"},
+				{Group: "rbac.authorization.k8s.io", Resource: "*", Name: "example-addon"},
+				{Group: "rbac.authorization.k8s.io", Resource: "clusterroles", Name: ""},
+			} {
+				err := updateStatus(workv1.AppliedManifestResourceMeta{
+					ResourceIdentifier: id, Version: "v1", UID: "uid-1",
+					ExpectedOwner: owner(workv1.ExpectedOwnerAdoptionPolicyNone),
+				})
+				gomega.Expect(err).To(gomega.HaveOccurred(), "identifier %+v", id)
+				gomega.Expect(err.Error()).To(gomega.ContainSubstring("expectedOwner requires a resource and a name"), "identifier %+v", id)
+			}
+		})
+
+		ginkgo.It("should allow AdoptIfUnannotated only for core v1 namespaces without a namespace field", func() {
+			adopt := owner(workv1.ExpectedOwnerAdoptionPolicyAdoptIfUnannotated)
+			withNamespace := namespaceID
+			withNamespace.Namespace = "team1"
+			for _, r := range []workv1.AppliedManifestResourceMeta{
+				{ResourceIdentifier: namespaceID, Version: "v2", UID: "uid-1", ExpectedOwner: adopt},
+				{ResourceIdentifier: withNamespace, Version: "v1", UID: "uid-1", ExpectedOwner: adopt},
+			} {
+				err := updateStatus(r)
+				gomega.Expect(err).To(gomega.HaveOccurred(), "resource %+v", r)
+				gomega.Expect(err.Error()).To(gomega.ContainSubstring(
+					"adoptionPolicy AdoptIfUnannotated is only allowed for namespaces"), "resource %+v", r)
+			}
+			gomega.Expect(updateStatus(workv1.AppliedManifestResourceMeta{
+				ResourceIdentifier: namespaceID, Version: "v1", UID: "uid-1", ExpectedOwner: adopt,
+			})).To(gomega.Succeed())
+		})
+	})
 })

@@ -95,7 +95,8 @@ type DeleteOption struct {
 }
 
 // ManifestConfigOption represents the configurations of a manifest defined in workload field.
-// +kubebuilder:validation:XValidation:rule="!has(self.expectedOwner) || !has(self.expectedOwner.adoptionPolicy) || self.expectedOwner.adoptionPolicy != 'AdoptIfUnannotated' || ((!has(self.resourceIdentifier.group) || self.resourceIdentifier.group == \"\") && self.resourceIdentifier.resource == 'namespaces')",message="adoptionPolicy AdoptIfUnannotated is only allowed for namespaces"
+// +kubebuilder:validation:XValidation:rule="!has(self.expectedOwner) || (self.resourceIdentifier.resource != \"\" && self.resourceIdentifier.resource != '*' && self.resourceIdentifier.name != \"\" && self.resourceIdentifier.name != '*')",message="expectedOwner requires a resourceIdentifier with a resource and a name that are not empty or \"*\""
+// +kubebuilder:validation:XValidation:rule="!has(self.expectedOwner) || !has(self.expectedOwner.adoptionPolicy) || self.expectedOwner.adoptionPolicy != 'AdoptIfUnannotated' || ((!has(self.resourceIdentifier.group) || self.resourceIdentifier.group == \"\") && self.resourceIdentifier.resource == 'namespaces' && (!has(self.resourceIdentifier.__namespace__) || self.resourceIdentifier.__namespace__ == \"\"))",message="adoptionPolicy AdoptIfUnannotated is only allowed for namespaces, in the core group and with an empty namespace field"
 type ManifestConfigOption struct {
 	// ResourceIdentifier represents the group, resource, name and namespace of a resoure.
 	// iff this refers to a resource not created by this manifest work, the related rules will not be executed.
@@ -126,22 +127,31 @@ type ManifestConfigOption struct {
 	FeedbackScrapeType FeedbackScrapeType `json:"feedbackScrapeType,omitempty"`
 
 	// ExpectedOwner makes the work agent check the owner annotation on the live object
-	// before it applies the manifest, takes ownership of it, or deletes it. An object whose
-	// annotation does not match is left unchanged and reported with the HostingResourceConflict
-	// reason. ResourceIdentifier must name exactly one object when this is set; wildcards in
-	// name or namespace are not supported with this field.
+	// before it applies the manifest, takes ownership of it, or deletes it.
+	// During apply, an object whose annotation is missing or has another value, including an
+	// empty value, is left unchanged and reported with the HostingResourceConflict reason,
+	// unless AdoptionPolicy allows the object to be adopted.
+	// During finalization, an object whose annotation does not match, or whose UID differs from
+	// the tracked UID, is preserved; only this Work's owner reference may be removed from it.
+	// Finalization never creates or adopts an object, whatever the AdoptionPolicy.
+	// ResourceIdentifier must name exactly one object when this is set; wildcards in name or
+	// namespace are not supported with this field.
 	// It requires the ManifestWorkExpectedOwner feature gate on the work agent; a work agent
-	// without it ignores this field.
+	// without it ignores this field. Before a consumer relies on these checks, it must see the
+	// HostingResourceClaimSupported condition as described on that condition type.
 	// +optional
 	ExpectedOwner *ExpectedOwner `json:"expectedOwner,omitempty"`
 }
 
 // ExpectedOwner identifies the owner a manifest must have on the managed cluster.
 type ExpectedOwner struct {
-	// AnnotationKey is the annotation that records the owner on the object.
+	// AnnotationKey is the annotation that records the owner on the object. It must be a valid
+	// Kubernetes annotation key: an optional DNS subdomain prefix and "/", followed by a name of
+	// at most 63 characters.
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=317
+	// +kubebuilder:validation:Pattern=`^([a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$`
 	// +required
 	AnnotationKey string `json:"annotationKey"`
 
@@ -152,8 +162,14 @@ type ExpectedOwner struct {
 	Value string `json:"value"`
 
 	// AdoptionPolicy defines what the work agent does with an existing object that has no
-	// owner annotation. None leaves it unchanged and reports a conflict. AdoptIfUnannotated
-	// sets the annotation to Value once per object UID, and is only allowed for namespaces.
+	// owner annotation. An annotation with another value, including an empty value, is never
+	// adopted. None leaves the object unchanged and reports a conflict.
+	// AdoptIfUnannotated sets the annotation to Value on an object whose UID this Work does not
+	// track yet. If the annotation is later removed from a tracked object, the object is
+	// reported as a conflict and is not adopted again.
+	// AdoptIfUnannotated is only allowed for namespaces. It is meant for the runtime Namespace
+	// that the addon framework generates for a hosted addon instance; addon-supplied manifests
+	// must not use it, and AddOnTemplate rejects it.
 	// +kubebuilder:validation:Enum=None;AdoptIfUnannotated
 	// +kubebuilder:default=None
 	// +optional
@@ -521,7 +537,9 @@ type ManifestResourceMeta struct {
 
 // AppliedManifestResourceMeta represents the group, version, resource, name and namespace of a resource.
 // Since these resources have been created, they must have valid group, version, resource, namespace, and name.
-// +kubebuilder:validation:XValidation:rule="!has(self.expectedOwner) || !has(self.expectedOwner.adoptionPolicy) || self.expectedOwner.adoptionPolicy != 'AdoptIfUnannotated' || ((!has(self.group) || self.group == \"\") && self.resource == 'namespaces')",message="adoptionPolicy AdoptIfUnannotated is only allowed for namespaces"
+// +kubebuilder:validation:XValidation:rule="!has(self.expectedOwner) || (has(self.uid) && self.uid != \"\")",message="expectedOwner requires a uid"
+// +kubebuilder:validation:XValidation:rule="!has(self.expectedOwner) || (self.resource != \"\" && self.resource != '*' && self.name != \"\" && self.name != '*')",message="expectedOwner requires a resource and a name that are not empty or \"*\""
+// +kubebuilder:validation:XValidation:rule="!has(self.expectedOwner) || !has(self.expectedOwner.adoptionPolicy) || self.expectedOwner.adoptionPolicy != 'AdoptIfUnannotated' || ((!has(self.group) || self.group == \"\") && self.version == 'v1' && self.resource == 'namespaces' && (!has(self.__namespace__) || self.__namespace__ == \"\"))",message="adoptionPolicy AdoptIfUnannotated is only allowed for namespaces, in the core group v1 and with an empty namespace field"
 type AppliedManifestResourceMeta struct {
 	ResourceIdentifier `json:",inline"`
 
@@ -530,14 +548,16 @@ type AppliedManifestResourceMeta struct {
 	// +required
 	Version string `json:"version"`
 
-	// UID is set on successful deletion of the Kubernetes resource by controller. The
-	// resource might be still visible on the managed cluster after this field is set.
+	// UID is the UID of the applied Kubernetes resource. The work agent records it when it
+	// reconciles the ManifestWork, and uses it to tell the applied object apart from a
+	// different object created later with the same name.
 	// It is not directly settable by a client.
 	// +optional
 	UID string `json:"uid,omitempty"`
 
 	// ExpectedOwner is copied from the manifest config by the work agent, so the owner can
 	// still be checked when the resource is deleted after the ManifestWork is gone.
+	// UID is required when this is set.
 	// +optional
 	ExpectedOwner *ExpectedOwner `json:"expectedOwner,omitempty"`
 }
@@ -596,7 +616,13 @@ const (
 	// This condition is added only when the work's deletion timestamp is not nil.
 	WorkDeleting = "Deleting"
 	// WorkHostingResourceClaimSupported represents that the work agent supports the
-	// expectedOwner checks for the current generation of the work.
+	// expectedOwner checks for the current generation of the work, both when it applies a
+	// manifest and when it finalizes a resource, including keeping expectedOwner on the
+	// AppliedManifestWork.
+	// A consumer must check all of type, status True, reason
+	// WorkHostingResourceClaimSupportedReason and observedGeneration equal to the work's
+	// generation before it relies on these checks. A condition of this type produced by
+	// conditionRules has another reason and does not mean the agent supports the checks.
 	WorkHostingResourceClaimSupported string = "HostingResourceClaimSupported"
 )
 
@@ -718,6 +744,9 @@ const (
 	// AppliedManifestHostingResourceConflict is set when the live object does not have the
 	// owner declared in expectedOwner, so the manifest was not applied.
 	AppliedManifestHostingResourceConflict string = "HostingResourceConflict"
+	// WorkHostingResourceClaimSupportedReason is the only reason with which the work agent
+	// reports the HostingResourceClaimSupported condition as True.
+	WorkHostingResourceClaimSupportedReason string = "ExpectedOwnerChecksSupported"
 )
 
 // Manifest condition reasons for condition rule evaluation
