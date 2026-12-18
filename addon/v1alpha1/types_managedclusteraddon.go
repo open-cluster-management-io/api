@@ -272,6 +272,12 @@ const (
 	// on ManagedClusterAddon resource only.
 	HostingClusterNameAnnotationKey = "addon.open-cluster-management.io/hosting-cluster-name"
 
+	// HostingAddonAnnotationKey is the annotation key that records which hosted addon instance owns
+	// a resource on the hosting cluster. Its value is "<managed cluster name>/<addon name>".
+	// The addon framework sets it on hosted addon manifests and in the expectedOwner of their
+	// ManifestWork configs, and the work agent compares it with the live object.
+	HostingAddonAnnotationKey = "addon.open-cluster-management.io/hosting-addon"
+
 	// InstallModeAnnotationKey signals that this addon should be installed in Hosted mode, with its
 	// hosting cluster resolved automatically instead of set via HostingClusterNameAnnotationKey.
 	// It should be set on ManagedClusterAddon resource only.
