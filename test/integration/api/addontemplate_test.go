@@ -182,3 +182,52 @@ var _ = ginkgo.Describe("AddOnTemplate v1beta1 API test", func() {
 		gomega.Expect(errors.IsInvalid(err)).To(gomega.BeTrue())
 	})
 })
+
+var _ = ginkgo.Describe("AddOnTemplate expectedOwner adoption", func() {
+	const message = "adoptionPolicy AdoptIfUnannotated is not supported in AddOnTemplate"
+	agentSpec := func(policy workv1.ExpectedOwnerAdoptionPolicy) workv1.ManifestWorkSpec {
+		return workv1.ManifestWorkSpec{ManifestConfigs: []workv1.ManifestConfigOption{{
+			ResourceIdentifier: workv1.ResourceIdentifier{Resource: "namespaces", Name: "example-ns"},
+			ExpectedOwner: &workv1.ExpectedOwner{
+				AnnotationKey:  addonv1beta1.HostingAddonAnnotationKey,
+				Value:          "cluster1/example-addon",
+				AdoptionPolicy: policy,
+			},
+		}}}
+	}
+	createV1alpha1 := func(spec workv1.ManifestWorkSpec) error {
+		name := "addon-template-" + rand.String(5)
+		_, err := hubAddonClient.AddonV1alpha1().AddOnTemplates().Create(context.TODO(), &addonv1alpha1.AddOnTemplate{
+			ObjectMeta: metav1.ObjectMeta{Name: name},
+			Spec:       addonv1alpha1.AddOnTemplateSpec{AddonName: name, AgentSpec: spec},
+		}, metav1.CreateOptions{})
+		return err
+	}
+	createV1beta1 := func(spec workv1.ManifestWorkSpec) error {
+		name := "addon-template-" + rand.String(5)
+		_, err := hubAddonClient.AddonV1beta1().AddOnTemplates().Create(context.TODO(), &addonv1beta1.AddOnTemplate{
+			ObjectMeta: metav1.ObjectMeta{Name: name},
+			Spec:       addonv1beta1.AddOnTemplateSpec{AddonName: name, AgentSpec: spec},
+		}, metav1.CreateOptions{})
+		return err
+	}
+
+	for _, version := range []struct {
+		name   string
+		create func(workv1.ManifestWorkSpec) error
+	}{{"v1alpha1", createV1alpha1}, {"v1beta1", createV1beta1}} {
+		ginkgo.It("should reject AdoptIfUnannotated in "+version.name, func() {
+			err := version.create(agentSpec(workv1.ExpectedOwnerAdoptionPolicyAdoptIfUnannotated))
+			gomega.Expect(err).To(gomega.HaveOccurred())
+			gomega.Expect(err.Error()).To(gomega.ContainSubstring("spec.agentSpec"))
+			gomega.Expect(err.Error()).To(gomega.ContainSubstring(message))
+		})
+
+		ginkgo.It("should accept None and configs without expectedOwner in "+version.name, func() {
+			gomega.Expect(version.create(agentSpec(workv1.ExpectedOwnerAdoptionPolicyNone))).To(gomega.Succeed())
+			gomega.Expect(version.create(workv1.ManifestWorkSpec{ManifestConfigs: []workv1.ManifestConfigOption{{
+				ResourceIdentifier: workv1.ResourceIdentifier{Resource: "configmaps", Namespace: "*", Name: "*"},
+			}}})).To(gomega.Succeed())
+		})
+	}
+})
