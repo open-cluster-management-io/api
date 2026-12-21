@@ -13,8 +13,16 @@ type FakeWorkV1alpha1 struct {
 	*testing.Fake
 }
 
+func (c *FakeWorkV1alpha1) ManifestOverridePolicies(namespace string) v1alpha1.ManifestOverridePolicyInterface {
+	return newFakeManifestOverridePolicies(c, namespace)
+}
+
 func (c *FakeWorkV1alpha1) ManifestWorkReplicaSets(namespace string) v1alpha1.ManifestWorkReplicaSetInterface {
 	return newFakeManifestWorkReplicaSets(c, namespace)
+}
+
+func (c *FakeWorkV1alpha1) ResourceOverrideSchemas() v1alpha1.ResourceOverrideSchemaInterface {
+	return newFakeResourceOverrideSchemas(c)
 }
 
 // RESTClient returns a RESTClient that is used to communicate
