@@ -28,6 +28,7 @@ type Klusterlet struct {
 }
 
 // KlusterletSpec represents the desired deployment configuration of Klusterlet agent.
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.clusterName) || oldSelf.clusterName == '' || (has(self.clusterName) && self.clusterName == oldSelf.clusterName)",message="clusterName is immutable once set"
 type KlusterletSpec struct {
 	// namespace is the namespace to deploy the agent on the managed cluster.
 	// The namespace must have a prefix of "open-cluster-management-", and if it is not set,
@@ -59,6 +60,11 @@ type KlusterletSpec struct {
 
 	// clusterName is the name of the managed cluster to be created on hub.
 	// The Klusterlet agent generates a random name if it is not set, or discovers the appropriate cluster name on OpenShift.
+	// Once set to a non-empty value, clusterName is immutable: it cannot be changed to a different
+	// managed cluster name, nor removed, so a single klusterlet cannot be silently rebound to a
+	// different hub registration (for example by re-importing the same physical cluster under a
+	// new name). This is enforced by the KlusterletSpec-level validation below, not here, so that
+	// unsetting the field cannot be used to bypass the check (see KlusterletSpec).
 	// +optional
 	// +kubebuilder:validation:MaxLength=63
 	// +kubebuilder:validation:Pattern=^[a-z0-9]([-a-z0-9]*[a-z0-9])?$
