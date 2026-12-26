@@ -2,6 +2,7 @@
 package v1
 
 import (
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -105,6 +106,17 @@ type KlusterletSpec struct {
 	// such as the bind ports of their health probe and metrics endpoints.
 	// +optional
 	AgentConfiguration *AgentConfiguration `json:"agentConfiguration,omitempty"`
+
+	// ExtraVolumes represents additional volumes to be mounted in the klusterlet
+	// agent deployments. A volume with the same name as a built-in volume
+	// replaces it.
+	// +optional
+	ExtraVolumes []corev1.Volume `json:"extraVolumes,omitempty"`
+
+	// ExtraVolumeMounts represents additional volume mounts for the containers
+	// in the klusterlet agent deployments.
+	// +optional
+	ExtraVolumeMounts []corev1.VolumeMount `json:"extraVolumeMounts,omitempty"`
 }
 
 // AgentConfiguration represents customization of the klusterlet agents.
