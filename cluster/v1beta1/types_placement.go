@@ -101,7 +101,9 @@ type PlacementSpec struct {
 	// +optional
 	DecisionStrategy DecisionStrategy `json:"decisionStrategy,omitempty"`
 
-	// SortBy sets the sort order for decisions.
+	// SortBy sets the sort order of decisions in PlacementDecisions. It does not
+	// affect which clusters are selected; see prioritizerPolicy.clusterOrder for
+	// how clusters with an equal score are chosen.
 	// It can be "ClusterName", or "Score".
 	// If sortBy is "ClusterName", decisions will be ordered alphanumerically by cluster name
 	// If sortBy is "Score", decisions will be ordered numerically in descending order by score,
@@ -250,7 +252,49 @@ type PrioritizerPolicy struct {
 
 	// +optional
 	Configurations []PrioritizerConfig `json:"configurations,omitempty"`
+
+	// clusterOrder defines how clusters with an equal total score are ordered
+	// before clusters are selected. It never overrides a score difference
+	// produced by prioritizers, and it does not affect the order of decisions
+	// in PlacementDecisions (see spec.sortBy).
+	// In Additive mode, Balance is enabled by default and usually breaks ties,
+	// so to select clusters independently of other Placements, use mode Exact
+	// without Balance.
+	// +optional
+	ClusterOrder *ClusterOrder `json:"clusterOrder,omitempty"`
 }
+
+// ClusterOrder defines how clusters with an equal total score are ordered.
+// +kubebuilder:validation:XValidation:rule="!has(self.seed) || self.type == 'Hash'",message="seed can only be set when type is Hash"
+type ClusterOrder struct {
+	// type is the ordering for clusters with an equal total score.
+	// - Alphabetical: order by cluster name. This is the default behavior.
+	// - Hash: order by a deterministic hash of the seed, the Placement's
+	//   namespace and name, and the cluster name. Different Placements get
+	//   independent orders, and the order of a Placement does not change across
+	//   reconciles, controller restarts, or replicas.
+	// +kubebuilder:validation:Enum=Alphabetical;Hash
+	// +kubebuilder:default:=Alphabetical
+	// +optional
+	Type ClusterOrderType `json:"type,omitempty"`
+
+	// seed is mixed into the Hash order. Changing it reshuffles the order of
+	// clusters with an equal score. An empty seed gives the default Hash order.
+	// +kubebuilder:validation:MaxLength=63
+	// +optional
+	Seed string `json:"seed,omitempty"`
+}
+
+// ClusterOrderType is the ordering for clusters with an equal total score.
+type ClusterOrderType string
+
+const (
+	// ClusterOrderAlphabetical orders clusters with an equal score by name.
+	ClusterOrderAlphabetical ClusterOrderType = "Alphabetical"
+	// ClusterOrderHash orders clusters with an equal score by a deterministic
+	// per-Placement hash of the cluster name.
+	ClusterOrderHash ClusterOrderType = "Hash"
+)
 
 // PrioritizerPolicyModeType represents the type of PrioritizerPolicy.Mode
 type PrioritizerPolicyModeType string
